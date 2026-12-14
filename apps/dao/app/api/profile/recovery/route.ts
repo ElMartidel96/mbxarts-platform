@@ -14,12 +14,13 @@ import {
   calculateTier,
   getTierColor,
 } from '@/lib/profiles/profile-service';
+import { verifyWalletProof } from '@/lib/auth/wallet-proof';
 
 // POST /api/profile/recovery - Setup recovery credentials
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { wallet, email, password } = body;
+    const { wallet, email, password, proof } = body;
 
     if (!wallet || !email || !password) {
       return NextResponse.json(
@@ -50,6 +51,18 @@ export async function POST(request: NextRequest) {
         { error: 'Password must be at least 8 characters' },
         { status: 400 }
       );
+    }
+
+    // Only the wallet owner can set recovery credentials for it. Without this check anyone could
+    // attach their own email/password to another wallet and then log in as that user.
+    const ownership = await verifyWalletProof({
+      wallet,
+      action: 'profile:recovery',
+      payload: { email, password },
+      proof,
+    });
+    if (!ownership.ok) {
+      return NextResponse.json({ error: ownership.error }, { status: 401 });
     }
 
     const result = await setupRecovery(wallet, email, password);

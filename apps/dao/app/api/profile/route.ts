@@ -18,6 +18,7 @@ import {
   calculateTier,
   getTierColor,
 } from '@/lib/profiles/profile-service';
+import { verifyWalletProof } from '@/lib/auth/wallet-proof';
 import type { ProfileUpdateRequest, ProfileSettings } from '@/lib/supabase/types';
 
 // GET /api/profile?wallet=0x...&public=true
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const { wallet, ...updates } = body as { wallet: string } & ProfileUpdateRequest;
+    const { wallet, proof, ...updates } = body as { wallet: string; proof?: unknown } & ProfileUpdateRequest;
 
     if (!wallet) {
       return NextResponse.json(
@@ -155,6 +156,18 @@ export async function PATCH(request: NextRequest) {
         { error: 'Invalid wallet address format' },
         { status: 400 }
       );
+    }
+
+    // Only the wallet owner can edit its profile: require a fresh signature bound to this
+    // exact update (prevents editing or hijacking someone else's profile).
+    const ownership = await verifyWalletProof({
+      wallet,
+      action: 'profile:update',
+      payload: updates,
+      proof,
+    });
+    if (!ownership.ok) {
+      return NextResponse.json({ error: ownership.error }, { status: 401 });
     }
 
     // Extract settings if present
