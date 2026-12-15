@@ -11,6 +11,9 @@
 
 import { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useActiveAccount } from 'thirdweb/react';
+import type { Account } from 'thirdweb/wallets';
+import { createWalletProof } from '@/lib/auth/wallet-proof-client';
 import type {
   UserProfile,
   PublicProfile,
@@ -79,13 +82,15 @@ async function createOrGetProfile(wallet: string): Promise<ProfileWithTier> {
 }
 
 async function updateProfileApi(
-  wallet: string,
+  account: Account,
   updates: ProfileUpdateRequest
 ): Promise<ProfileWithTier> {
+  // The server only accepts profile edits signed by the wallet that owns the profile.
+  const proof = await createWalletProof(account, 'profile:update', updates);
   const res = await fetch('/api/profile', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ wallet, ...updates }),
+    body: JSON.stringify({ wallet: account.address, ...updates, proof }),
   });
   if (!res.ok) {
     const error = await res.json();
@@ -96,14 +101,16 @@ async function updateProfileApi(
 }
 
 async function setupRecoveryApi(
-  wallet: string,
+  account: Account,
   email: string,
   password: string
 ): Promise<RecoverySetupResult> {
+  // The server only accepts recovery credentials signed by the wallet that owns the profile.
+  const proof = await createWalletProof(account, 'profile:recovery', { email, password });
   const res = await fetch('/api/profile/recovery', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ wallet, email, password }),
+    body: JSON.stringify({ wallet: account.address, email, password, proof }),
   });
   if (!res.ok) {
     const error = await res.json();
@@ -195,6 +202,7 @@ async function checkUsernameApi(
  */
 export function useProfile(wallet?: string) {
   const queryClient = useQueryClient();
+  const account = useActiveAccount();
 
   const query = useQuery({
     queryKey: ['profile', wallet],
@@ -206,7 +214,9 @@ export function useProfile(wallet?: string) {
 
   const updateMutation = useMutation({
     mutationFn: (updates: ProfileUpdateRequest) =>
-      wallet ? updateProfileApi(wallet, updates) : Promise.reject('No wallet'),
+      wallet && account && account.address.toLowerCase() === wallet.toLowerCase()
+        ? updateProfileApi(account, updates)
+        : Promise.reject(new Error('Connect the wallet that owns this profile to edit it')),
     onSuccess: (data) => {
       queryClient.setQueryData(['profile', wallet], data);
     },
@@ -279,10 +289,13 @@ export function useProfileSettings(wallet?: string) {
  */
 export function useRecoverySetup(wallet?: string) {
   const queryClient = useQueryClient();
+  const account = useActiveAccount();
 
   const setupMutation = useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) =>
-      wallet ? setupRecoveryApi(wallet, email, password) : Promise.reject('No wallet'),
+      wallet && account && account.address.toLowerCase() === wallet.toLowerCase()
+        ? setupRecoveryApi(account, email, password)
+        : Promise.reject(new Error('Connect the wallet that owns this profile to set up recovery')),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['profile', wallet] });
     },
