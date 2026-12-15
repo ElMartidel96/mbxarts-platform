@@ -19,6 +19,26 @@ import {
 
 export type WalletProofResult = { ok: true } | { ok: false; error: string };
 
+/**
+ * Header that server-to-server clients (e.g. Proyecto Patria) use to send the proof as
+ * base64url(JSON), so older API versions that read the body strictly keep working.
+ */
+export const WALLET_PROOF_HEADER = 'x-wallet-proof';
+const MAX_PROOF_HEADER_LENGTH = 8192;
+
+/** Decodes the proof from the x-wallet-proof header, or returns undefined. */
+export function proofFromHeaders(headers: Headers): unknown {
+  const raw = headers.get(WALLET_PROOF_HEADER);
+  if (!raw || raw.length > MAX_PROOF_HEADER_LENGTH || !/^[A-Za-z0-9_-]+$/.test(raw)) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function verifyWalletProof(options: {
   wallet: string;
   action: WalletProofAction;

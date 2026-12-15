@@ -14,7 +14,7 @@ import {
   calculateTier,
   getTierColor,
 } from '@/lib/profiles/profile-service';
-import { verifyWalletProof } from '@/lib/auth/wallet-proof';
+import { proofFromHeaders, verifyWalletProof } from '@/lib/auth/wallet-proof';
 
 // POST /api/profile/recovery - Setup recovery credentials
 export async function POST(request: NextRequest) {
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
       wallet,
       action: 'profile:recovery',
       payload: { email, password },
-      proof,
+      proof: proof ?? proofFromHeaders(request.headers),
     });
     if (!ownership.ok) {
       return NextResponse.json({ error: ownership.error }, { status: 401 });

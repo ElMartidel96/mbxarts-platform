@@ -18,7 +18,7 @@ import {
   calculateTier,
   getTierColor,
 } from '@/lib/profiles/profile-service';
-import { verifyWalletProof } from '@/lib/auth/wallet-proof';
+import { proofFromHeaders, verifyWalletProof } from '@/lib/auth/wallet-proof';
 import type { ProfileUpdateRequest, ProfileSettings } from '@/lib/supabase/types';
 
 // GET /api/profile?wallet=0x...&public=true
@@ -164,7 +164,7 @@ export async function PATCH(request: NextRequest) {
       wallet,
       action: 'profile:update',
       payload: updates,
-      proof,
+      proof: proof ?? proofFromHeaders(request.headers),
     });
     if (!ownership.ok) {
       return NextResponse.json({ error: ownership.error }, { status: 401 });
